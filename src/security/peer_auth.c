@@ -6,9 +6,11 @@
  */
 
 #include "droidspaces.h"
+#include <dirent.h>
 #include <grp.h>
 #include <pwd.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 
 int ds_peer_in_pidns(pid_t peer_pid) {
   /* This is a trust boundary: unless we can positively confirm the peer shares
@@ -97,8 +99,50 @@ int ds_peer_authorized(int fd, const char *group_name) {
 #endif
 }
 
+static int ds_uid_owns_app_data(uid_t uid) {
+  struct stat st;
+  const char *fixed[] = {"/data/data/com.droidspaces.app",
+                         "/data/user/0/com.droidspaces.app"};
+  for (size_t i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++) {
+    if (stat(fixed[i], &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == uid)
+      return 1;
+  }
+  DIR *users = opendir("/data/user");
+  if (!users)
+    return 0;
+  struct dirent *de;
+  int found = 0;
+  while ((de = readdir(users))) {
+    if (de->d_name[0] < '0' || de->d_name[0] > '9')
+      continue;
+    char path[PATH_MAX];
+    snprintf(path, sizeof(path), "/data/user/%s/com.droidspaces.app",
+             de->d_name);
+    if (stat(path, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == uid) {
+      found = 1;
+      break;
+    }
+  }
+  closedir(users);
+  return found;
+}
+
+static void ds_client_uid_record(uid_t uid) {
+  char path[PATH_MAX];
+  snprintf(path, sizeof(path), "%s/.client_uid", get_workspace_dir());
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+  if (fd < 0)
+    return;
+  char buf[32];
+  int len = snprintf(buf, sizeof(buf), "%u\n", (unsigned)uid);
+  if (len > 0) {
+    ssize_t ignored = write(fd, buf, (size_t)len);
+    (void)ignored;
+  }
+  close(fd);
+}
+
 int ds_peer_is_client_app(int fd) {
-#ifdef SO_PEERCRED
   struct ucred cred;
   socklen_t clen = sizeof(cred);
   memset(&cred, 0, sizeof(cred));
@@ -108,24 +152,29 @@ int ds_peer_is_client_app(int fd) {
   if (!ds_peer_in_pidns(cred.pid))
     return 0;
 
+  unsigned long allowed = 0;
   char path[PATH_MAX];
   snprintf(path, sizeof(path), "%s/.client_uid", get_workspace_dir());
   int cfd = open(path, O_RDONLY | O_CLOEXEC);
-  if (cfd < 0)
-    return 0;
-  char buf[32];
-  ssize_t n = read(cfd, buf, sizeof(buf) - 1);
-  close(cfd);
-  if (n <= 0)
-    return 0;
-  buf[n] = '\0';
-  char *end = NULL;
-  unsigned long allowed = strtoul(buf, &end, 10);
-  if (end == buf)
-    return 0;
-  return allowed != 0 && (uid_t)allowed == cred.uid;
-#else
-  (void)fd;
+  if (cfd >= 0) {
+    char buf[32];
+    ssize_t n = read(cfd, buf, sizeof(buf) - 1);
+    close(cfd);
+    if (n > 0) {
+      buf[n] = '\0';
+      char *end = NULL;
+      unsigned long parsed = strtoul(buf, &end, 10);
+      if (end != buf)
+        allowed = parsed;
+    }
+  }
+  if (allowed != 0 && (uid_t)allowed == cred.uid)
+    return 1;
+  /* Reinstalling the app changes its uid without a reboot; trust the uid
+   * that owns the installed package's data dir and refresh the file. */
+  if (ds_uid_owns_app_data(cred.uid)) {
+    ds_client_uid_record(cred.uid);
+    return 1;
+  }
   return 0;
-#endif
 }
