@@ -101,15 +101,20 @@ static void handle_conn(int conn) {
    * cannot shift it. DS_NO_PROXY=1 is the primary guard (set before reexec);
    * this is defence-in-depth.
    */
-  char **av = make_exec_argv(&req);
-  const char *cmd = av ? ds_command_word(req.argc + 1, av) : NULL;
-  free(av);
-  if (cmd && (strcmp(cmd, "daemon") == 0 || strcmp(cmd, "client") == 0)) {
-    ds_send_frame(conn, MSG_ERR, "daemon: recursive call refused\n", 31);
-    send_exit(conn, 1);
-    free_req(&req);
-    close(conn);
-    _exit(1);
+  if (!(req.flags & REQ_FLAG_SHELL)) {
+    /* shell requests carry a script in argv[0], not a droidspaces command */
+    char **guard_av = make_exec_argv(&req);
+    const char *guard_cmd =
+        guard_av ? ds_command_word(req.argc + 1, guard_av) : NULL;
+    free(guard_av);
+    if (guard_cmd && (strcmp(guard_cmd, "daemon") == 0 ||
+                      strcmp(guard_cmd, "client") == 0)) {
+      ds_send_frame(conn, MSG_ERR, "daemon: recursive call refused\n", 31);
+      send_exit(conn, 1);
+      free_req(&req);
+      close(conn);
+      _exit(1);
+    }
   }
 
   /* log the request */
@@ -504,9 +509,11 @@ int ds_daemon_run(int foreground, char **argv) {
      * abstract socket has no filesystem permissions).  Same model as Docker's
      * unix group.
      */
-    if (!ds_peer_authorized(conn, "droidspaces")) {
-      const char *msg = "permission denied: only root or 'droidspaces' group "
-                        "members from the host PID ns may connect.\n";
+    if (!ds_peer_authorized(conn, "droidspaces") &&
+        !ds_peer_is_client_app(conn)) {
+      const char *msg = "permission denied: only root, 'droidspaces' group "
+                        "members or the configured app uid from the host PID "
+                        "ns may connect.\n";
       ds_send_frame(conn, MSG_ERR, msg, (uint32_t)strlen(msg));
       send_exit(conn, 1);
       close(conn);

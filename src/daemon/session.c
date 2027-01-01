@@ -98,18 +98,21 @@ void handle_session(int conn, ds_req_t *r) {
     }
   }
 
-  char **av = make_exec_argv(r);
-  if (!av) {
-    if (is_pty) {
-      close(master);
-      close(slave);
-    } else {
-      close_pipe(out);
-      close_pipe(err);
-      close_pipe(in);
+  char **av = NULL;
+  if (!(r->flags & REQ_FLAG_SHELL)) {
+    av = make_exec_argv(r);
+    if (!av) {
+      if (is_pty) {
+        close(master);
+        close(slave);
+      } else {
+        close_pipe(out);
+        close_pipe(err);
+        close_pipe(in);
+      }
+      send_exit(conn, 1);
+      return;
     }
-    send_exit(conn, 1);
-    return;
   }
 
   pid_t child = fork();
@@ -168,6 +171,18 @@ void handle_session(int conn, ds_req_t *r) {
     ds_reset_signals();
     /* Prevent the spawned child from proxying back to the daemon */
     setenv("DS_NO_PROXY", "1", 1);
+    if (r->flags & REQ_FLAG_SHELL) {
+      const char *shell_path = is_android() ? "/system/bin/sh" : "/bin/sh";
+      char *script = (r->argc > 0 && r->argv[0]) ? r->argv[0] : (char *)"";
+      if (script[0]) {
+        char *sh_argv[] = {(char *)"sh", (char *)"-c", script, NULL};
+        execv(shell_path, sh_argv);
+      } else {
+        char *sh_argv[] = {(char *)"sh", NULL};
+        execv(shell_path, sh_argv);
+      }
+      _exit(127);
+    }
     reexec(av);
   }
 

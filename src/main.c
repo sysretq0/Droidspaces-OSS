@@ -336,6 +336,31 @@ int main(int argc, char **argv) {
     }
   }
 
+  if (discovered_cmd && strcmp(discovered_cmd, "shell") == 0) {
+    if (getuid() != 0) {
+      ds_error("droidspaces: daemon is not running");
+      ret = 125;
+      goto cleanup;
+    }
+    const char *script = NULL;
+    for (int k = 1; k < argc; k++) {
+      if (strcmp(argv[k], "shell") == 0) {
+        if (k + 1 < argc)
+          script = argv[k + 1];
+        break;
+      }
+    }
+    const char *shell_path = is_android() ? "/system/bin/sh" : "/bin/sh";
+    if (script) {
+      execl(shell_path, "sh", "-c", script, (char *)NULL);
+    } else {
+      execl(shell_path, "sh", (char *)NULL);
+    }
+    ds_error("droidspaces: exec shell failed: %s", strerror(errno));
+    ret = 1;
+    goto cleanup;
+  }
+
   /* Unified root gate: block all non-exempt commands before any work begins */
   if (!is_no_root_cmd && getuid() != 0) {
     ds_error("Root privileges required for '%s'",

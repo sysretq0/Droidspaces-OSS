@@ -48,7 +48,9 @@ int ds_client_run(int argc, char **argv, const char *cmd, int want_stdin) {
 
   int is_enter = strcmp(cmd, "enter") == 0 || strcmp(cmd, "console") == 0;
   int is_boot = strcmp(cmd, "start") == 0 || strcmp(cmd, "restart") == 0;
-  int interactive = is_enter || is_boot || strcmp(cmd, "run") == 0;
+  int is_shell = strcmp(cmd, "shell") == 0;
+  int interactive =
+      is_enter || is_boot || strcmp(cmd, "run") == 0 || is_shell;
   int has_tty = isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
 
   if (interactive && !has_tty) {
@@ -108,8 +110,14 @@ int ds_client_run(int argc, char **argv, const char *cmd, int want_stdin) {
                    ((uint32_t)(mask & 0777) << REQ_UMASK_SHIFT);
   /* EPIPE means the daemon already closed. Its verdict (an error frame and
    * the exit code) is queued on our socket, so fall through and relay it. */
-  if (send_request(sock, argc, argv, flags) < 0 && errno != EPIPE)
+  if (is_shell) {
+    char *script = (argc >= 2 && argv[1]) ? argv[1] : (char *)"";
+    if (send_request(sock, 1, &script, flags | REQ_FLAG_SHELL) < 0 &&
+        errno != EPIPE)
+      goto send_err;
+  } else if (send_request(sock, argc, argv, flags) < 0 && errno != EPIPE) {
     goto send_err;
+  }
 
   /* run the relay loop */
   struct termios orig;

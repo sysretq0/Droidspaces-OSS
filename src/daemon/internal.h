@@ -33,6 +33,7 @@
  * request, and it ignores unknown flag bits but would read extra bytes as the
  * start of the stdin stream. */
 #define REQ_FLAG_UMASK (1u << 2)
+#define REQ_FLAG_SHELL (1u << 3) /* argv[0] is a script for /system/bin/sh -c */
 #define REQ_UMASK_SHIFT 16
 #define EXIT_PENDING (-1)
 

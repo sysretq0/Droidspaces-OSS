@@ -44,6 +44,19 @@ log "Droidspaces post-fs-data script started"
 
 # Daemon mode marker file
 DAEMON_MODE_FILE=${DROIDSPACE_DIR}/.daemon_mode
+CLIENT_UID_FILE=${DROIDSPACE_DIR}/.client_uid
+
+# Let the installed app talk to the daemon directly (no su) by recording its
+# uid in a root-owned file the daemon authorizes on connect.
+for app_dir in /data/user/*/com.droidspaces.app /data/data/com.droidspaces.app; do
+    if [ -d "${app_dir}" ]; then
+        app_uid="$(stat -c %u "${app_dir}" 2>/dev/null)"
+        if [ -n "${app_uid}" ]; then
+            echo "${app_uid}" > "${CLIENT_UID_FILE}" 2>/dev/null
+            chmod 644 "${CLIENT_UID_FILE}" 2>/dev/null
+        fi
+    fi
+done
 
 # Check if the /vendor partition already has droidspaces binary intergrated
 if [ -f /vendor/bin/droidspaces ] || [ -L /vendor/bin/droidspaces ]; then

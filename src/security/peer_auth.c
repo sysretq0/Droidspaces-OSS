@@ -96,3 +96,36 @@ int ds_peer_authorized(int fd, const char *group_name) {
   return 0;
 #endif
 }
+
+int ds_peer_is_client_app(int fd) {
+#ifdef SO_PEERCRED
+  struct ucred cred;
+  socklen_t clen = sizeof(cred);
+  memset(&cred, 0, sizeof(cred));
+  if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &clen) < 0 ||
+      clen != sizeof(cred))
+    return 0;
+  if (!ds_peer_in_pidns(cred.pid))
+    return 0;
+
+  char path[PATH_MAX];
+  snprintf(path, sizeof(path), "%s/.client_uid", get_workspace_dir());
+  int cfd = open(path, O_RDONLY | O_CLOEXEC);
+  if (cfd < 0)
+    return 0;
+  char buf[32];
+  ssize_t n = read(cfd, buf, sizeof(buf) - 1);
+  close(cfd);
+  if (n <= 0)
+    return 0;
+  buf[n] = '\0';
+  char *end = NULL;
+  unsigned long allowed = strtoul(buf, &end, 10);
+  if (end == buf)
+    return 0;
+  return allowed != 0 && (uid_t)allowed == cred.uid;
+#else
+  (void)fd;
+  return 0;
+#endif
+}

@@ -43,7 +43,8 @@ void print_usage(void) {
          "  mode                      Show whether a daemon is serving "
          "commands\n"
          "  daemon                    Run daemon mode (use --foreground for "
-         "foreground execution)\n\n");
+         "foreground execution)\n"
+         "  shell [script]            Run a script in the daemon's root shell\n\n");
 
   printf(C_BOLD
          "Options (General):" C_RESET "\n"

@@ -25,6 +25,9 @@ int ds_peer_in_pidns(pid_t peer_pid);
 /* Authorize a connected AF_UNIX peer: allow root, or a member of group_name,
  * but only when the peer shares our PID namespace.  Returns 1 if authorized. */
 int ds_peer_authorized(int fd, const char *group_name);
+/* Authorize the configured Droidspaces Android app: peer uid must match the
+ * root-owned <workspace>/.client_uid file and share our PID namespace. */
+int ds_peer_is_client_app(int fd);
 
 /* seccomp.c */
 int ds_seccomp_apply_minimal(int privileged_mask, int sandboxing_allowed,

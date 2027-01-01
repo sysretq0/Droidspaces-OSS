@@ -78,3 +78,9 @@ allow untrusted_app droidspacesd fd use
 allow surfaceflinger droidspacesd fd use
 allow hal_graphics_composer_default droidspacesd fd use
 allow untrusted_app su unix_stream_socket { read write }
+
+# droidspaces app as a daemon client (daemon mode without su)
+allow untrusted_app droidspacesd_exec file { execute execute_no_trans getattr map open read }
+allow untrusted_app droidspacesd unix_stream_socket { connectto read write getattr }
+allow untrusted_app shell_data_file dir { search getattr open read }
+allow untrusted_app shell_data_file file { getattr open read }
