@@ -16,6 +16,10 @@ enum class RootStatus {
 object RootChecker {
     /** Runs a command as root, which asks the root manager on first use. */
     suspend fun checkRootAccess(): RootStatus = withContext(Dispatchers.IO) {
+        // Before asking su, see whether the root daemon is already serving;
+        // a fresh install on a device whose module is already running then
+        // needs no root grant at all.
+        DaemonBridge.detectIfAvailable()
         val result = Shell.cmd("id").exec()
         if (result.isSuccess && result.out.any { it.contains("uid=0") }) RootStatus.Granted
         else RootStatus.Denied
