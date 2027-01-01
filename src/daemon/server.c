@@ -515,7 +515,8 @@ int ds_daemon_run(int foreground, char **argv) {
                         "members or the configured app uid from the host PID "
                         "ns may connect.\n";
       ds_send_frame(conn, MSG_ERR, msg, (uint32_t)strlen(msg));
-      send_exit(conn, 1);
+      /* 125 tells the app's daemon client to fall back to su */
+      send_exit(conn, 125);
       close(conn);
       continue;
     }

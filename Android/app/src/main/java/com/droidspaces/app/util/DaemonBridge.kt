@@ -25,9 +25,9 @@ object DaemonBridge {
 
     /** One quick probe for the daemon socket, without touching su. */
     @Synchronized
-    fun detectIfAvailable(): Boolean {
-        if (enabled) return true
-        if (daemonResponds()) enabled = true
+    fun detectIfAvailable(force: Boolean = false): Boolean {
+        if (!force && enabled) return true
+        enabled = daemonResponds()
         return enabled
     }
 

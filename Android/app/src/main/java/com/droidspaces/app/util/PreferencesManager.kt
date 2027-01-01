@@ -152,7 +152,8 @@ class PreferencesManager private constructor(context: Context) {
         val enabled = out.firstOrNull()?.trim()?.let { it == "1" } ?: return
         if (isDaemonModeEnabled != enabled)
             prefs.edit().putBoolean(KEY_DAEMON_MODE_ENABLED, enabled).apply()
-        DaemonBridge.enabled = enabled
+        if (enabled) DaemonBridge.detectIfAvailable(force = true)
+        else DaemonBridge.enabled = false
     }
 
     /** Syncs symlink pref from actual filesystem state. */

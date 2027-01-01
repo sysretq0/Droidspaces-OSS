@@ -19,7 +19,7 @@ object RootChecker {
         // Before asking su, see whether the root daemon is already serving;
         // a fresh install on a device whose module is already running then
         // needs no root grant at all.
-        DaemonBridge.detectIfAvailable()
+        DaemonBridge.detectIfAvailable(force = true)
         val result = Shell.cmd("id").exec()
         if (result.isSuccess && result.out.any { it.contains("uid=0") }) RootStatus.Granted
         else RootStatus.Denied

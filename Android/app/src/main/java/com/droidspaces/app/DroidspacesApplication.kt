@@ -23,7 +23,7 @@ class DroidspacesApplication : Application() {
         // preference flag has not been synced yet.
         DaemonBridge.enabled = PreferencesManager.getInstance(this).isDaemonModeEnabled
         applicationScope.launch(Dispatchers.IO) {
-            DaemonBridge.detectIfAvailable()
+            DaemonBridge.detectIfAvailable(force = true)
         }
 
         // Set TMPDIR for native operations (if any)

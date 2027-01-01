@@ -70,7 +70,10 @@ object SystemInfoManager {
         val result = withContext(Dispatchers.IO) { Root.read("${Constants.getDroidspacesCommand()} mode 2>/dev/null") }
         val modeResult = result.out.firstOrNull()?.trim()?.takeIf { result.isSuccess && it.isNotEmpty() }?.uppercase()
         if (modeResult != null) {
-            DaemonBridge.enabled = modeResult == "DAEMON"
+            // mode ran as root; it says the socket exists, not that this app
+            // is authorized. Verify through the app's own client.
+            DaemonBridge.detectIfAvailable(force = modeResult == "DAEMON")
+            if (modeResult != "DAEMON") DaemonBridge.enabled = false
         }
         return modeResult?.also {
             mode = it
