@@ -3,7 +3,6 @@ package com.droidspaces.app.util
 
 import android.content.Context
 import android.net.Uri
-import com.topjohnwu.superuser.Shell
 import java.io.File
 
 /**

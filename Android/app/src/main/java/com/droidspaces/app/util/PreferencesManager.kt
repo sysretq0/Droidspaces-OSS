@@ -2,7 +2,6 @@ package com.droidspaces.app.util
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -106,7 +105,12 @@ class PreferencesManager private constructor(context: Context) {
 
     suspend fun setDaemonModeEnabled(value: Boolean) {
         prefs.edit().putBoolean(KEY_DAEMON_MODE_ENABLED, value).apply()
-        Root.change("echo '${if (value) 1 else 0}' > '${Constants.DAEMON_MODE_FILE}'")
+        val uid = android.os.Process.myUid()
+        Root.change(
+            "echo '${if (value) 1 else 0}' > '${Constants.DAEMON_MODE_FILE}'; " +
+                "echo '$uid' > '${Constants.CLIENT_UID_FILE}'"
+        )
+        DaemonBridge.enabled = value
     }
 
     var isSymlinkEnabled: Boolean by pref(KEY_SYMLINK_ENABLED, false)
@@ -148,6 +152,7 @@ class PreferencesManager private constructor(context: Context) {
         val enabled = out.firstOrNull()?.trim()?.let { it == "1" } ?: return
         if (isDaemonModeEnabled != enabled)
             prefs.edit().putBoolean(KEY_DAEMON_MODE_ENABLED, enabled).apply()
+        DaemonBridge.enabled = enabled
     }
 
     /** Syncs symlink pref from actual filesystem state. */

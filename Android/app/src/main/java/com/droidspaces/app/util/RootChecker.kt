@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import com.droidspaces.app.MainActivity
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -17,7 +16,8 @@ enum class RootStatus {
 object RootChecker {
     /** Runs a command as root, which asks the root manager on first use. */
     suspend fun checkRootAccess(): RootStatus = withContext(Dispatchers.IO) {
-        if (Shell.cmd("id").exec().isSuccess && Shell.isAppGrantedRoot() == true) RootStatus.Granted
+        val result = Shell.cmd("id").exec()
+        if (result.isSuccess && result.out.any { it.contains("uid=0") }) RootStatus.Granted
         else RootStatus.Denied
     }
 

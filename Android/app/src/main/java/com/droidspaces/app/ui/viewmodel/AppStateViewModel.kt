@@ -19,7 +19,7 @@ import com.droidspaces.app.util.Root
 import com.droidspaces.app.util.RootChecker
 import com.droidspaces.app.util.RootStatus
 import com.droidspaces.app.util.SystemInfoManager
-import com.topjohnwu.superuser.Shell
+import com.droidspaces.app.util.Shell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

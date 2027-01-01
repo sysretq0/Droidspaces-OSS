@@ -55,9 +55,12 @@ data class RootResult(val code: Int, val out: List<String>, val err: List<String
         (out + err).joinToString("\n").trim().ifEmpty { "Unknown error (exit code: $code)" }
 }
 
-// The one root runner for every command that can block or that changes something. The global
-// mount namespace, like the libsu shell DroidspacesApplication builds for the quick reads
-val Root = RootExec { ProcessBuilder("su", "--mount-master", "-c", it).start() }
+// The one root runner for every command that can block or that changes something. When the
+// daemon is running, the app runs its client binary directly (no su); otherwise su --mount-master.
+val Root = RootExec(
+    launchSu = { ProcessBuilder("su", "--mount-master", "-c", it).start() },
+    launchDaemon = { script -> ProcessBuilder(Constants.DROIDSPACES_BINARY_PATH, "shell", script).start() },
+)
 
 /*
  * Root commands, so that one stuck command can never freeze the app (issue #359):
@@ -79,7 +82,10 @@ val Root = RootExec { ProcessBuilder("su", "--mount-master", "-c", it).start() }
  *
  * The same design as USB Arsenal's RootExec, without the streams nothing here needs.
  */
-class RootExec(private val launch: (String) -> Process) {
+class RootExec(
+    private val launchSu: (String) -> Process,
+    private val launchDaemon: ((String) -> Process)? = null,
+) {
     private val lanes = ConcurrentHashMap<String, Mutex>()
 
     private fun lane(container: String) = lanes.getOrPut(container) { Mutex() }
@@ -102,12 +108,26 @@ class RootExec(private val launch: (String) -> Process) {
         cmd: String, timeoutMs: Long = CHANGE_TIMEOUT_MS, container: String = "", onLine: ((String) -> Unit)? = null
     ) = withContext(NonCancellable) { lane(container).withLock { run(cmd, timeoutMs, onLine) } }
 
-    private suspend fun run(cmd: String, timeoutMs: Long, onLine: ((String) -> Unit)?): RootResult = withContext(Dispatchers.IO) {
+    private suspend fun run(cmd: String, timeoutMs: Long, onLine: ((String) -> Unit)?): RootResult {
+        if (DaemonBridge.enabled && launchDaemon != null) {
+            val first = runOnce(cmd, timeoutMs, onLine, daemon = true)
+            if (first.code != DaemonBridge.DAEMON_UNAVAILABLE) return first
+        }
+        return runOnce(cmd, timeoutMs, onLine, daemon = false)
+    }
+
+    private suspend fun runOnce(
+        cmd: String, timeoutMs: Long, onLine: ((String) -> Unit)?, daemon: Boolean
+    ): RootResult = withContext(Dispatchers.IO) {
         val p = try {
-            launch("echo $$; $cmd")
+            if (daemon) launchDaemon!!("echo $$; $cmd") else launchSu("echo $$; $cmd")
         } catch (e: IOException) {
             // No su at all is how KernelSU says no: it hides su from apps it has not granted root
-            return@withContext RootResult(NO_ROOT, emptyList(), listOfNotNull(e.message))
+            return@withContext RootResult(
+                if (daemon) DaemonBridge.DAEMON_UNAVAILABLE else NO_ROOT,
+                emptyList(),
+                listOfNotNull(e.message),
+            )
         }
         p.outputStream.close()
         val out = ByteArrayOutputStream()
@@ -145,9 +165,9 @@ class RootExec(private val launch: (String) -> Process) {
                 p.exitValue()
                 // The deadline runs on the app's clock, which keeps counting while Android has
                 // the app frozen in the cache: a command that ended meanwhile did not time out
-            } ?: if (p.isAlive) TIMED_OUT.also { kill(p, pid()) } else p.exitValue()
+            } ?: if (p.isAlive) TIMED_OUT.also { kill(p, pid(), daemon) } else p.exitValue()
         } catch (e: CancellationException) {
-            withContext(NonCancellable) { kill(p, pid()) }
+            withContext(NonCancellable) { kill(p, pid(), daemon) }
             throw e
         }
         // Once the shell has exited, what is still in the pipes is the rest of its output
@@ -164,11 +184,16 @@ class RootExec(private val launch: (String) -> Process) {
      * ponytail: under Magisk the su client can outlive its shell by a moment, so a pid freed in
      * that moment could be reused; a pid file descriptor (pidfd) closes the gap if it ever bites
      */
-    private fun kill(p: Process, pid: Int) {
+    private fun kill(p: Process, pid: Int, daemon: Boolean) {
         if (!p.isAlive) return
+        if (daemon) {
+            // Closing the client socket makes the daemon end its child process group.
+            p.destroyForcibly()
+            return
+        }
         if (pid > 0) {
             try {
-                launch("k() { kill -STOP $1; for c in $(pgrep -P $1); do k \$c; done; kill -9 $1; }; k $pid")
+                launchSu("k() { kill -STOP $1; for c in $(pgrep -P $1); do k \$c; done; kill -9 $1; }; k $pid")
                     .waitFor(KILL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             } catch (_: IOException) {
             }

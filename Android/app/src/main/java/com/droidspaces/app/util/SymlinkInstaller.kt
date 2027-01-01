@@ -1,6 +1,5 @@
 package com.droidspaces.app.util
 
-import com.topjohnwu.superuser.Shell
 
 object SymlinkInstaller {
 

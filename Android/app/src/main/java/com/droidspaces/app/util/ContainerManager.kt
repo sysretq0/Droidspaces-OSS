@@ -2,7 +2,6 @@ package com.droidspaces.app.util
 
 import android.content.Context
 import com.droidspaces.app.R
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext

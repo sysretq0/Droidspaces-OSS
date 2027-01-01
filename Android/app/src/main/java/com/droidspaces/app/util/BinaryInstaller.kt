@@ -1,7 +1,6 @@
 package com.droidspaces.app.util
 
 import android.content.Context
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -31,6 +30,7 @@ object BinaryInstaller {
                     Exception("Failed to create directory: ${mkdirResult.err.joinToString()}")
                 )
             }
+            Root.change("echo '${android.os.Process.myUid()}' > '${Constants.CLIENT_UID_FILE}'")
 
             // Helper function to install a binary
             // Uses atomic move operation to avoid "text file busy" error when binary is running.

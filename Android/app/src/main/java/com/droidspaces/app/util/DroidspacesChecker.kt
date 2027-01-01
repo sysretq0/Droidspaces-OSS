@@ -1,7 +1,6 @@
 package com.droidspaces.app.util
 
 import android.content.Context
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest

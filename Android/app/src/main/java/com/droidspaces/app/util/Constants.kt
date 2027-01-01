@@ -19,6 +19,7 @@ object Constants {
     const val SYSTEM_BIN_SYMLINK_PATH = "$MODULE_SYSTEM_BIN_PATH/$DROIDSPACES_BINARY_NAME"
 
     const val DAEMON_MODE_FILE = "/data/local/Droidspaces/.daemon_mode"
+    const val CLIENT_UID_FILE = "/data/local/Droidspaces/.client_uid"
     const val DAEMON_PID_FILE = "/data/local/Droidspaces/droidspacesd.pid"
     const val CONTAINER_CONFIG_FILE = "container.config"
     // Default network mode, the single source of truth for both the ContainerInfo
@@ -38,7 +39,7 @@ object Constants {
      * Returns the command to use (either "droidspaces" if in PATH, or full path otherwise)
      */
     fun getDroidspacesCommand(): String {
-        val result = com.topjohnwu.superuser.Shell.cmd("command -v droidspaces 2>&1").exec()
+        val result = Shell.cmd("command -v droidspaces 2>&1").exec()
         return if (result.isSuccess && result.out.isNotEmpty() && result.out[0].isNotBlank()) {
             // droidspaces is in PATH, use just the command name
             "droidspaces"

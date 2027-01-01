@@ -2,7 +2,8 @@ package com.droidspaces.app
 
 import android.app.Application
 import android.system.Os
-import com.topjohnwu.superuser.Shell
+import com.droidspaces.app.util.DaemonBridge
+import com.droidspaces.app.util.PreferencesManager
 import com.droidspaces.app.util.SystemInfoManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,12 +18,13 @@ class DroidspacesApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
-        // Initialize Shell early - critical for instant root checks
-        // This is done synchronously to avoid any delay on first root access
-        // This shared shell is for quick host reads only (a test -f, a cat of our own files):
-        // one command that never returns blocks every caller behind it. Whatever can block
-        // or changes something goes through Root, in util/RootExec.kt
-        Shell.setDefaultBuilder(Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER))
+        // Privileged transport: talk to the daemon directly when it is on,
+        // otherwise fall back to su. A probe covers a running daemon whose
+        // preference flag has not been synced yet.
+        DaemonBridge.enabled = PreferencesManager.getInstance(this).isDaemonModeEnabled
+        applicationScope.launch(Dispatchers.IO) {
+            if (DaemonBridge.daemonResponds()) DaemonBridge.enabled = true
+        }
 
         // Set TMPDIR for native operations (if any)
         Os.setenv("TMPDIR", cacheDir.absolutePath, true)

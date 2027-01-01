@@ -1,6 +1,7 @@
 package com.droidspaces.app.ui.terminal
 
 import com.droidspaces.app.util.Constants
+import com.droidspaces.app.util.DaemonBridge
 import com.droidspaces.app.util.ContainerCommandBuilder
 import com.droidspaces.app.util.ContainerUsersManager
 import com.termux.terminal.TerminalEmulator
@@ -53,9 +54,18 @@ object DroidspacesTerminalSession {
         // rather than an injectable payload. A username with metacharacters falls
         // back to root the same way. safeName cannot hold " ' $ or `, the escape is
         // belt-and-suspenders.
-        val shArg = if (safeName == null) "su" else {
+        val shArg = if (safeName == null) {
+            if (DaemonBridge.enabled) {
+                "\"${Constants.DROIDSPACES_BINARY_PATH}\" shell || exec su"
+            } else "su"
+        } else {
             val user = containerUser?.takeIf { SAFE_USER.matches(it) } ?: "root"
-            "su -c 'droidspaces -n \"${safeName.replace("\"", "\\\"")}\" enter $user'"
+            val suCommand = "su -c 'droidspaces -n \"${safeName.replace("\"", "\\\"")}\" enter $user'"
+            if (DaemonBridge.enabled) {
+                "\"${Constants.DROIDSPACES_BINARY_PATH}\" -n \"${safeName.replace("\"", "\\\"")}\" enter $user || exec $suCommand"
+            } else {
+                suCommand
+            }
         }
         return session(sessionClient, shArg)
     }
@@ -66,7 +76,9 @@ object DroidspacesTerminalSession {
      */
     fun createConsole(sessionClient: TerminalSessionClient, containerName: String): TerminalSession {
         val command = "${Constants.DROIDSPACES_BINARY_PATH} --name=${ContainerCommandBuilder.quote(containerName)} console"
-        return session(sessionClient, "su -c ${ContainerCommandBuilder.quote(command)}")
+        val suCommand = "su -c ${ContainerCommandBuilder.quote(command)}"
+        val shArg = if (DaemonBridge.enabled) "$command || exec $suCommand" else suCommand
+        return session(sessionClient, shArg)
     }
 
     /** Ctrl+Alt+Q, in one write: the backend looks for both bytes at the start of what it reads. */

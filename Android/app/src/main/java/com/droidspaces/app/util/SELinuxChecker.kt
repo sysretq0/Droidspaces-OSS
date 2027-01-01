@@ -1,6 +1,5 @@
 package com.droidspaces.app.util
 
-import com.topjohnwu.superuser.io.SuFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -12,30 +11,20 @@ object SELinuxChecker {
     private const val STATUS_PERMISSIVE = "Permissive"
 
     /**
-     * Optimized SELinux status check with minimal allocations.
-     * Uses cached string constants and direct file I/O.
+     * SELinux status through the privileged channel (daemon when on, su otherwise).
      */
     suspend fun getSELinuxStatus(): String = withContext(Dispatchers.IO) {
-        val enforceFile = SuFile("/sys/fs/selinux/enforce")
-
-        return@withContext when {
-            !enforceFile.exists() -> STATUS_DISABLED
-            !enforceFile.isFile -> STATUS_UNKNOWN
-            !enforceFile.canRead() -> STATUS_ENFORCING
-            else -> {
-                runCatching {
-                    enforceFile.newInputStream().bufferedReader().use { reader ->
-                        reader.readLine()?.trim()?.toIntOrNull()
-                    }
-                }.getOrNull()?.let { value ->
-                    when (value) {
-                        1 -> STATUS_ENFORCING
-                        0 -> STATUS_PERMISSIVE
-                        else -> STATUS_UNKNOWN
-                    }
-                } ?: STATUS_UNKNOWN
-            }
+        val result = Shell.cmd(
+            "if [ -e /sys/fs/selinux/enforce ]; then " +
+                "if [ -r /sys/fs/selinux/enforce ]; then cat /sys/fs/selinux/enforce; else echo unreadable; fi; " +
+                "else echo missing; fi"
+        ).exec()
+        when (result.out.firstOrNull()?.trim()) {
+            "1" -> STATUS_ENFORCING
+            "0" -> STATUS_PERMISSIVE
+            "unreadable" -> STATUS_ENFORCING
+            "missing" -> STATUS_DISABLED
+            else -> STATUS_UNKNOWN
         }
     }
 }
-

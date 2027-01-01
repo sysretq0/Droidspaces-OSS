@@ -68,7 +68,11 @@ object SystemInfoManager {
         if (!force) mode?.let { return it }
         // mode connects to the daemon's socket, so it waits on the daemon
         val result = withContext(Dispatchers.IO) { Root.read("${Constants.getDroidspacesCommand()} mode 2>/dev/null") }
-        return result.out.firstOrNull()?.trim()?.takeIf { result.isSuccess && it.isNotEmpty() }?.uppercase()?.also {
+        val modeResult = result.out.firstOrNull()?.trim()?.takeIf { result.isSuccess && it.isNotEmpty() }?.uppercase()
+        if (modeResult != null) {
+            DaemonBridge.enabled = modeResult == "DAEMON"
+        }
+        return modeResult?.also {
             mode = it
             PreferencesManager.getInstance(context).cachedBackendMode = it
         } ?: mode
