@@ -9,6 +9,11 @@ type magisk domain
 type su domain
 type droidspacesd_exec exec_type
 permissive droidspacesd
+# Trusted for MLS/MCS: untrusted_app has categories, and connectto to another
+# domain is gated by the MLS constraint unless the target is trusted (same as
+# KernelSU's own domain, which untrusted_app can connect to).
+typeattribute droidspacesd mlstrustedsubject
+typeattribute droidspacesd mlstrustedobject
 
 # The domain is permissive, so its own denials never block anything and only
 # flood the log. Denials with droidspacesd as the target are still logged.
@@ -82,5 +87,6 @@ allow untrusted_app su unix_stream_socket { read write }
 # droidspaces app as a daemon client (daemon mode without su)
 allow untrusted_app droidspacesd_exec file { execute execute_no_trans getattr map open read }
 allow untrusted_app droidspacesd unix_stream_socket { connectto read write getattr }
+allow untrusted_app untrusted_app fifo_file ioctl
 allow untrusted_app shell_data_file dir { search getattr open read }
 allow untrusted_app shell_data_file file { getattr open read }
